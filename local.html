@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mafia — Pass the Phone</title>
+<style>
+  :root{--bg:#121014;--card:#1e1a21;--line:#332c38;--ink:#f3eef5;--mute:#a89cb0;--red:#e0475b;--green:#3fbf8a;--blue:#5b9cf0;--gold:#e6b54a;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Noto Sans Devanagari",Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center}
+  main{width:100%;max-width:460px;padding:12px 18px 40px}
+  h1{font-size:30px;margin:6px 0 4px}
+  h2{font-size:25px;margin:4px 0 10px}
+  .sub{color:var(--mute);margin:0 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+  label.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
+  input[type=text]{flex:1;min-width:0;background:#0e0c10;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:12px;font-size:18px}
+  input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--red)}
+  button{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:19px;font-weight:600;margin:10px 0;cursor:pointer;background:var(--red);color:#fff}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  button.pick{background:#0e0c10;border:2px solid var(--line);color:var(--ink);text-align:left;display:flex;align-items:center;gap:12px;padding:10px 14px}
+  button.pick.sel{border-color:var(--gold);background:#2a2316}
+  button.pick.sel::after{content:"✅";margin-left:auto;font-size:24px}
+  button:disabled{opacity:.35}
+  .big{font-size:44px;font-weight:800;text-align:center;margin:14px 0 6px}
+  .center{text-align:center}
+  .role-Mafia{color:var(--red)} .role-Doctor{color:var(--green)} .role-Detective{color:var(--blue)} .role-Villager{color:var(--gold)}
+  .dead{opacity:.35;filter:grayscale(1)}
+  .tiny{font-size:15px;color:var(--mute)}
+  .hint{color:var(--mute);font-size:16px;margin:4px 0 10px}
+  .topbar{display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px}
+  .topbar button{width:auto;margin:0;padding:6px 12px;font-size:15px;border-radius:99px;background:transparent;border:1px solid var(--line);color:var(--mute)}
+  .topbar button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .av{width:48px;height:48px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:28px;flex:none}
+  .av.sm{width:36px;height:36px;font-size:20px}
+  .av.lg{width:110px;height:110px;font-size:64px}
+  .roster{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  .roster .p{display:flex;flex-direction:column;align-items:center;font-size:13px;color:var(--mute);width:62px;text-align:center;position:relative}
+  .roster .p .x{position:absolute;top:-4px;right:4px;font-size:22px}
+  .rolecard{border-radius:24px;padding:24px 16px;text-align:center;margin:10px 0}
+  .rolecard .emo{font-size:110px;line-height:1.1}
+  .rolecard .nm{font-size:40px;font-weight:800;margin-top:6px}
+  .bg-Mafia{background:#3a1820;border:3px solid var(--red)} .bg-Doctor{background:#14352a;border:3px solid var(--green)}
+  .bg-Detective{background:#16294a;border:3px solid var(--blue)} .bg-Villager{background:#3a2f14;border:3px solid var(--gold)}
+  .act{font-size:72px;text-align:center;line-height:1.1;margin:4px 0}
+  .dots{font-size:22px;letter-spacing:2px;color:var(--gold)}
+  .pass{font-size:90px;text-align:center;margin:6px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* ---------- LANGUAGE ---------- */
+const ROLE_EMOJI = {Mafia:"🔪", Doctor:"🩺", Detective:"🔍", Villager:"🧑‍🌾"};
+const AVATARS = ["🐯","🦁","🐼","🐸","🐵","🐶"];
+const AV_COLORS = ["#7a3b12","#6b5512","#3d3d4a","#1f5a2e","#5a3a22","#5a2a4a"];
+const T = {
+  en:{
+    roles:{Mafia:"Mafia",Doctor:"Doctor",Detective:"Detective",Villager:"Villager"},
+    info:{Mafia:"Each night, pick one player to eliminate. Don't get voted out.",
+          Doctor:"Each night, pick one player to protect (you can pick yourself).",
+          Detective:"Each night, check one player to see if they're the Mafia.",
+          Villager:"No night power. Find the Mafia and vote them out."},
+    tagline:n=>`${n} players · one phone · no organiser. The phone hands out roles and runs the night.`,
+    playersH:"Players", pickHint:"Tick who's playing. Use ↑ ↓ to set the order the phone goes round.", addNew:"Add", newPh:"New name", selected:n=>`${n} playing`, needRange:"Pick 4 to 6 players", rolesH:"Roles",
+    rolesHint:"Always 1 Mafia. Any role you turn off becomes an extra Villager. No Doctor means a death every night: more chaos!",
+    incDoc:"Include Doctor", incDet:"Include Detective", startDay:"Start with Day (gives the Village an extra vote)",
+    revealOut:"Reveal role when someone is voted out", deal:"Deal roles", howTitle:"How it works",
+    how:["Pass the phone around; each player secretly sees their role.",
+         "Night: pass the phone to each living player. Everyone taps a name, even Villagers (theirs does nothing), so nobody can tell who's who.",
+         "Morning: the phone shows who was eliminated, if anyone.",
+         "Day: 5-minute discussion timer, then pass the phone for a secret vote. Most votes is out; a tie or a skip means nobody goes.",
+         "Village wins if the Mafia is voted out. Mafia wins once it's down to them and one other."],
+    inProgress:"Game in progress", savedAt:"Saved at", resume:"Resume game", newGame:"Start a new game",
+    roleReveal:"Role reveal", passTo:"Pass the phone to", lookAway:"Everyone else, look away.",
+    showRole:n=>`I'm ${n} — show my role`, youAre:n=>`${n}, you are…`, hide:"Hide & pass on",
+    allHave:"Everyone has their role", startsDay:"We start with a Day: discuss and vote.",
+    startsNight:"Night falls. Pass the phone around once more.",
+    quickOpt:"⚡ Skip the role reveal round: each player sees their role on their first night turn", quickDayNote:"Turned off automatically when starting with Day: everyone needs their role before the vote.", dealtNight:"Roles are dealt in secret. Night falls: pass the phone around.", yourRole:"Your role",
+    night:n=>`Night ${n}`, day:n=>`Day ${n}`, myTurn:n=>`I'm ${n} — my turn`,
+    q:{Mafia:"Who do you eliminate tonight?",Doctor:"Who do you protect tonight?",Detective:"Who do you investigate?",Villager:"Who do you suspect? (Just a decoy tap: it has no effect.)"},
+    you:"(you)", confirm:"Confirm", invResult:"Investigation result", is:n=>`${n} is`, mafia:"MAFIA", notMafia:"NOT Mafia", done:"Done",
+    morning:"Morning", gather:"Everyone gather round the phone.", revealWhat:"Reveal what happened",
+    killed:n=>`${n} was eliminated in the night.`, saved:"Nobody died. The Doctor saved someone!",
+    seeResult:"See result", startDayN:n=>`Start Day ${n}`, nightN:n=>`Night ${n}`,
+    discussion:"Discussion", timesUp:"Time's up!", talk:"Talk it out. Who is the Mafia?", stopTalk:"Stop talking. Time to vote in secret.",
+    pause:"⏸ Pause", resumeT:"▶ Resume", startT:"▶ Start timer", addMin:"+1 min",
+    startVote:"Start secret vote", skipToVote:"Skip to secret vote",
+    secretVote:(k,n)=>`Secret vote (${k} of ${n})`, castVote:n=>`I'm ${n} — cast my vote`,
+    whoOut:"Who should be voted out?", skipVote:"Nobody (skip)", lockVote:"Lock in my vote", locked:"Vote locked in",
+    allIn:"All votes are in", revealRes:"Reveal the result",
+    tie:"It's a tie: nobody is out.", skipped:"Most chose to skip: nobody is out.",
+    isOut:n=>`${n} is out.`, theyWere:"They were the", votes:"Votes", secretNote:"Who voted for whom stays secret.",
+    mafiaWins:"The Mafia wins!", villageWins:"The Village wins!", playAgain:"Play again (same names)", out:"(out)",
+    log:{kill:(n)=>`${n} eliminated`, noDeath:"nobody died", voted:(n,r,v)=>`${n} voted out (${r}), ${v} vote${v>1?'s':''}`, tie:"tie, no elimination", skip:"skipped, no elimination"},
+    speak:"🔊 Read aloud", speechLang:"en-IN",
+    phases:{reveal:"role reveal",start:"role reveal",night:"Night",nightTurn:"Night",morning:"Morning",day:"Day",voteTurn:"Day vote",voteResult:"Day vote",end:"game over"}
+  },
+  hi:{
+    roles:{Mafia:"माफ़िया",Doctor:"डॉक्टर",Detective:"जासूस",Villager:"गाँव वाला"},
+    info:{Mafia:"हर रात किसी एक खिलाड़ी को खत्म करो। वोट में पकड़े मत जाना।",
+          Doctor:"हर रात किसी एक को बचाओ (खुद को भी बचा सकते हो)।",
+          Detective:"हर रात किसी एक की जाँच करो कि वो माफ़िया है या नहीं।",
+          Villager:"रात में कोई ताकत नहीं। माफ़िया को ढूँढो और वोट से बाहर करो।"},
+    tagline:n=>`${n} खिलाड़ी · एक फ़ोन · कोई संचालक नहीं। फ़ोन ही रोल बाँटता है और रात चलाता है।`,
+    playersH:"खिलाड़ी", pickHint:"जो खेल रहे हैं उन पर टिक करो। ↑ ↓ से फ़ोन घूमने का क्रम बदलो।", addNew:"जोड़ो", newPh:"नया नाम", selected:n=>`${n} खेल रहे हैं`, needRange:"4 से 6 खिलाड़ी चुनो", rolesH:"रोल",
+    rolesHint:"माफ़िया हमेशा 1 होगा। जो रोल बंद करोगे, उसकी जगह एक और गाँव वाला आएगा। डॉक्टर नहीं तो हर रात कोई मरेगा: और मज़ा!",
+    incDoc:"डॉक्टर शामिल करो", incDet:"जासूस शामिल करो", startDay:"दिन से शुरू करो (गाँव को एक वोट ज़्यादा)",
+    revealOut:"वोट से बाहर होने पर रोल दिखाओ", deal:"रोल बाँटो", howTitle:"कैसे खेलें",
+    how:["फ़ोन घुमाओ; हर खिलाड़ी चुपके से अपना रोल देखेगा।",
+         "रात: फ़ोन हर ज़िंदा खिलाड़ी को दो। सब एक नाम दबाएँगे, गाँव वाले भी (उनका कोई असर नहीं), ताकि कोई अंदाज़ा न लगा सके।",
+         "सुबह: फ़ोन बताएगा कि कौन मारा गया।",
+         "दिन: 5 मिनट की चर्चा, फिर फ़ोन घुमाकर गुप्त वोट। सबसे ज़्यादा वोट वाला बाहर; बराबरी या 'किसी को नहीं' पर कोई बाहर नहीं।",
+         "माफ़िया वोट से बाहर हुआ तो गाँव जीतेगा। माफ़िया और एक ही खिलाड़ी बचे तो माफ़िया जीतेगा।"],
+    inProgress:"खेल चल रहा है", savedAt:"यहाँ रुका था", resume:"खेल जारी रखो", newGame:"नया खेल शुरू करो",
+    roleReveal:"रोल देखना", passTo:"फ़ोन इनको दो", lookAway:"बाकी सब, दूसरी तरफ़ देखो।",
+    showRole:n=>`मैं ${n} हूँ — मेरा रोल दिखाओ`, youAre:n=>`${n}, तुम हो…`, hide:"छुपाओ और आगे दो",
+    allHave:"सबको रोल मिल गया", startsDay:"हम दिन से शुरू करेंगे: बात करो और वोट दो।",
+    startsNight:"रात हो गई। फ़ोन फिर से घुमाओ।",
+    quickOpt:"⚡ अलग से रोल देखना छोड़ो: हर खिलाड़ी को पहली रात अपनी बारी पर रोल दिखेगा", quickDayNote:"दिन से शुरू करने पर ये अपने आप बंद रहेगा: वोट से पहले सबको रोल पता होना चाहिए।", dealtNight:"रोल चुपके से बँट गए। रात हो गई: फ़ोन घुमाओ।", yourRole:"तुम्हारा रोल",
+    night:n=>`रात ${n}`, day:n=>`दिन ${n}`, myTurn:n=>`मैं ${n} हूँ — मेरी बारी`,
+    q:{Mafia:"आज रात किसे खत्म करोगे?",Doctor:"आज रात किसे बचाओगे?",Detective:"किसकी जाँच करोगे?",Villager:"तुम्हें किस पर शक है? (इसका कोई असर नहीं)"},
+    you:"(तुम)", confirm:"पक्का करो", invResult:"जाँच का नतीजा", is:n=>`${n} है`, mafia:"माफ़िया", notMafia:"माफ़िया नहीं", done:"हो गया",
+    morning:"सुबह", gather:"सब फ़ोन के पास आओ।", revealWhat:"देखो क्या हुआ",
+    killed:n=>`${n} रात में मारा गया।`, saved:"कोई नहीं मरा। डॉक्टर ने किसी को बचा लिया!",
+    seeResult:"नतीजा देखो", startDayN:n=>`दिन ${n} शुरू करो`, nightN:n=>`रात ${n}`,
+    discussion:"चर्चा", timesUp:"समय खत्म!", talk:"बात करो। माफ़िया कौन है?", stopTalk:"बात बंद करो। अब गुप्त वोट।",
+    pause:"⏸ रोको", resumeT:"▶ फिर शुरू", startT:"▶ टाइमर शुरू", addMin:"+1 मिनट",
+    startVote:"गुप्त वोट शुरू करो", skipToVote:"सीधे गुप्त वोट करो",
+    secretVote:(k,n)=>`गुप्त वोट (${k} / ${n})`, castVote:n=>`मैं ${n} हूँ — वोट डालना है`,
+    whoOut:"किसे बाहर करना चाहिए?", skipVote:"किसी को नहीं", lockVote:"वोट पक्का करो", locked:"वोट पक्का हो गया",
+    allIn:"सबके वोट आ गए", revealRes:"नतीजा दिखाओ",
+    tie:"बराबरी: कोई बाहर नहीं।", skipped:"ज़्यादातर ने किसी को नहीं चुना: कोई बाहर नहीं।",
+    isOut:n=>`${n} बाहर है।`, theyWere:"वो था:", votes:"वोट", secretNote:"किसने किसे वोट दिया, ये गुप्त रहेगा।",
+    mafiaWins:"माफ़िया जीत गया!", villageWins:"गाँव जीत गया!", playAgain:"फिर से खेलो (वही नाम)", out:"(बाहर)",
+    log:{kill:(n)=>`${n} मारा गया`, noDeath:"कोई नहीं मरा", voted:(n,r,v)=>`${n} वोट से बाहर (${r}), ${v} वोट`, tie:"बराबरी, कोई बाहर नहीं", skip:"किसी को नहीं, कोई बाहर नहीं"},
+    speak:"🔊 सुनो", speechLang:"hi-IN",
+    phases:{reveal:"रोल देखना",start:"रोल देखना",night:"रात",nightTurn:"रात",morning:"सुबह",day:"दिन",voteTurn:"दिन का वोट",voteResult:"दिन का वोट",end:"खेल खत्म"}
+  }
+};
+let S = {};
+const L = () => T[S.lang==='hi'?'hi':'en'];
+const RN = r => L().roles[r];
+
+/* ---------- RANDOMNESS ---------- */
+function randInt(n){
+  const c = window.crypto || window.msCrypto;
+  if(!c || !c.getRandomValues) return Math.floor(Math.random()*n);
+  const max = 0x100000000, limit = max - (max % n), buf = new Uint32Array(1);
+  do { c.getRandomValues(buf); } while(buf[0] >= limit);
+  return buf[0] % n;
+}
+const shuffle = a => { for(let i=a.length-1;i>0;i--){const j=randInt(i+1);[a[i],a[j]]=[a[j],a[i]];} return a; };
+
+/* ---------- RENDERING ---------- */
+const app = document.getElementById('app');
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const alive = () => S.players.filter(p=>p.alive);
+const idx = p => S.players.indexOf(p);
+const av = (i, lg) => `<span class="av ${lg?'lg':''}" style="background:${AV_COLORS[i%6]}">${AVATARS[i%6]}</span>`;
+let tick = null, lastView = null, sayText = '';
+function view(fn){ lastView = fn; fn(); }
+function render(html, say){
+  if(tick){ clearInterval(tick); tick=null; }
+  sayText = say || '';
+  const lang = S.lang==='hi'?'hi':'en';
+  app.innerHTML = `<div class="topbar">
+      ${sayText?`<button id="spk">${L().speak}</button>`:''}
+      <button id="lEn" class="${lang==='en'?'on':''}">English</button>
+      <button id="lHi" class="${lang==='hi'?'on':''}">हिंदी</button>
+    </div>` + html;
+  window.scrollTo(0,0);
+  const setLang = l => { if(S.lang===l) return; try{ speechSynthesis.cancel(); }catch(e){} S.lang=l; persist(); document.documentElement.lang=l; lastView && lastView(); };
+  on('lEn', ()=>setLang('en')); on('lHi', ()=>setLang('hi'));
+  on('spk', ()=>speak(sayText));
+}
+function on(id, fn){ const el=document.getElementById(id); if(el) el.onclick=fn; }
+function speak(text){
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = L().speechLang;
+    const v = speechSynthesis.getVoices().find(v=>v.lang && v.lang.replace('_','-').toLowerCase().startsWith(u.lang.slice(0,2)));
+    if(v) u.voice = v;
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function roster(){
+  return `<div class="card roster">${S.players.map((p,i)=>`<div class="p ${p.alive?'':'dead'}">${p.alive?'':'<span class="x">💀</span>'}${av(i)}<span>${esc(p.name)}</span></div>`).join('')}</div>`;
+}
+const pickBtn = (p, sel, data, extra='') => `<button class="pick ${sel?'sel':''}" data-i="${data}">${av(idx(p))}<span>${esc(p.name)} ${extra}</span></button>`;
+
+/* ---------- SAVE / RESUME ---------- */
+const KEY = 'mafia-pass-phone-v1';
+function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(phase, arg){ S.phase=[phase, arg]; persist(); }
+function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){ return null; } }
+const PHASES = { reveal:i=>revealLoop(i), start:()=>startPhase(), night:()=>night(), nightTurn:k=>nightTurn(k), morning:()=>morning(),
+  day:()=>day(), voteTurn:k=>voteTurn(k), voteResult:()=>voteResult(), end:w=>end(w) };
+const keepSettings = o => ({lang:o.lang, pool:o.pool, optDet:o.optDet, optDoc:o.optDoc, optDay:o.optDay, optRev:o.optRev, optQuick:o.optQuick});
+function boot(){
+  const saved = load();
+  if(saved && saved.phase && saved.phase[0]!=='setup' && PHASES[saved.phase[0]]){
+    S = saved;
+    view(()=>{
+      const ph = S.phase[0], where = L().phases[ph] + (['reveal','start','end'].includes(ph)?'':' '+S.round);
+      render(`<h1>🕵️ Mafia</h1>
+        <div class="card"><b>${L().inProgress}</b><p class="hint">${L().savedAt}: ${where}</p></div>${roster()}
+        <button id="res">▶ ${L().resume}</button>
+        <button id="new" class="ghost">${L().newGame}</button>`);
+      on('res', ()=>PHASES[S.phase[0]](S.phase[1]));
+      on('new', ()=>{ S = keepSettings(S); setup(); });
+    });
+  } else {
+    if(saved) S = saved;
+    setup();
+  }
+}
+
+/* ---------- SETUP ---------- */
+const DEFAULT_POOL = ["Rg","Pihu","Dev","Raju","Kanchan"];
+const MIN_P = 4, MAX_P = 6;
+function setup(){
+  if(!Array.isArray(S.pool)) S.pool = DEFAULT_POOL.map(n=>({name:n, on:true}));
+  save('setup');
+  view(function draw(){
+    const sel = S.pool.filter(p=>p.on).length, okCount = sel>=MIN_P && sel<=MAX_P;
+    let seat = 0;
+    const rows = S.pool.map((p,i)=>{
+      const a = p.on ? av(seat++).replace('class="av ','class="av sm ') : `<span class="av sm" style="background:#2a2530">➖</span>`;
+      return `<div style="display:flex;gap:8px;align-items:center;margin:6px 0;${p.on?'':'opacity:.55'}">
+        <input type="checkbox" class="pon" data-i="${i}" ${p.on?'checked':''}>
+        ${a}
+        <input type="text" class="pname" data-i="${i}" value="${esc(p.name)}" maxlength="16">
+        <button class="ghost mv" data-i="${i}" data-d="-1" style="width:34px;padding:9px 0;margin:0;flex:none" ${i===0?'disabled':''}>↑</button>
+        <button class="ghost mv" data-i="${i}" data-d="1" style="width:34px;padding:9px 0;margin:0;flex:none" ${i===S.pool.length-1?'disabled':''}>↓</button>
+        <button class="ghost del" data-i="${i}" style="width:34px;padding:9px 0;margin:0;flex:none">✕</button>
+      </div>`;
+    }).join('');
+    render(`
+      <h1>🕵️ Mafia</h1>
+      <p class="sub">${L().tagline(sel)}</p>
+      <div class="card" style="display:flex;justify-content:space-around;text-align:center">
+        ${["Mafia","Doctor","Detective","Villager"].map(r=>`<div><div style="font-size:40px">${ROLE_EMOJI[r]}</div><div class="tiny role-${r}">${RN(r)}</div></div>`).join('')}
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><b>👥 ${L().playersH}</b>
+          <span class="tiny" style="color:${okCount?'var(--green)':'var(--red)'}">${L().selected(sel)}</span></div>
+        <div class="hint">${L().pickHint}</div>
+        ${rows}
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <input type="text" id="newName" placeholder="${L().newPh}" maxlength="16">
+          <button id="addP" style="width:auto;padding:12px 16px;margin:0">➕ ${L().addNew}</button>
+        </div>
+      </div>
+      <div class="card">
+        <b>${L().rolesH}</b>
+        <div class="hint">${L().rolesHint}</div>
+        <label class="row">🩺 ${L().incDoc} <input type="checkbox" id="doc" ${S.optDoc!==false?'checked':''}></label>
+        <label class="row">🔍 ${L().incDet} <input type="checkbox" id="det" ${S.optDet!==false?'checked':''}></label>
+        <label class="row">☀️ ${L().startDay} <input type="checkbox" id="day" ${S.optDay?'checked':''}></label>
+        <label class="row">👁️ ${L().revealOut} <input type="checkbox" id="rev" ${S.optRev!==false?'checked':''}></label>
+        <label class="row" style="${S.optDay?'opacity:.5':''}">${L().quickOpt} <input type="checkbox" id="quick" ${S.optQuick!==false?'checked':''} ${S.optDay?'disabled':''}></label>
+        ${S.optDay?`<div class="hint">${L().quickDayNote}</div>`:''}
+      </div>
+      ${okCount?'':`<p class="center" style="color:var(--red)">⚠️ ${L().needRange}</p>`}
+      <button id="go" ${okCount?'':'disabled'}>🎴 ${L().deal}</button>
+      <p class="center"><a href="index.html" style="color:var(--mute)">🌐 ${S.lang==='hi'?'ऑनलाइन खेलो (हर कोई अपने फ़ोन पर)':'Play online instead (everyone on their own phone)'}</a></p>
+      <details class="card tiny"><summary>${L().howTitle}</summary>${L().how.map((h,i)=>`<p>${i+1}. ${h}</p>`).join('')}</details>`);
+    const grab = ()=>{
+      app.querySelectorAll('.pname').forEach(el=>{ const p=S.pool[+el.dataset.i]; if(p) p.name = el.value.trim() || p.name; });
+      S.optDet = document.getElementById('det').checked;
+      S.optDoc = document.getElementById('doc').checked;
+      S.optDay = document.getElementById('day').checked;
+      S.optRev = document.getElementById('rev').checked;
+      if(!S.optDay) S.optQuick = document.getElementById('quick').checked;
+      persist();
+    };
+    lastView = ()=>{ grab(); draw(); };   // keep edits when switching language
+    const redo = fn => ()=>{ grab(); fn(); persist(); draw(); };
+    document.getElementById('day').onchange = ()=>{ grab(); S.optDay = document.getElementById('day').checked; persist(); draw(); };
+    app.querySelectorAll('.pon').forEach(el=>el.onchange=redo(()=>{ S.pool[+el.dataset.i].on = el.checked; }));
+    app.querySelectorAll('.mv').forEach(el=>el.onclick=redo(()=>{
+      const i=+el.dataset.i, j=i+(+el.dataset.d); [S.pool[i],S.pool[j]]=[S.pool[j],S.pool[i]];
+    }));
+    app.querySelectorAll('.del').forEach(el=>el.onclick=redo(()=>{ S.pool.splice(+el.dataset.i,1); }));
+    const add = redo(()=>{
+      const v = document.getElementById('newName').value.trim();
+      if(v) S.pool.push({name:v, on: S.pool.filter(p=>p.on).length < MAX_P});
+    });
+    on('addP', add);
+    document.getElementById('newName').onkeydown = e=>{ if(e.key==='Enter') add(); };
+    on('go', ()=>{
+      grab();
+      const names = S.pool.filter(p=>p.on).map(p=>p.name);
+      if(names.length<MIN_P || names.length>MAX_P) return;
+      S.count = names.length;
+      const roles = ["Mafia", S.optDoc?"Doctor":"Villager", S.optDet?"Detective":"Villager"];
+      while(roles.length<S.count) roles.push("Villager");
+      shuffle(roles);
+      S.players = names.map((n,i)=>({name:n, role:roles[i], alive:true}));
+      S.round = 1; S.log = [];
+      S.quickGame = S.optQuick!==false && !S.optDay;
+      S.quickGame ? startPhase() : revealLoop(0);
+    });
+  });
+}
+
+/* ---------- PASS SCREEN ---------- */
+function passScreen(pi, titleFn, btnFn, next){
+  view(()=>{
+    const name = S.players[pi].name;
+    render(`<p class="sub center">${titleFn()}</p>
+      <div class="pass">📱➡️</div>
+      <div class="center">${av(pi,true)}</div>
+      <h2 class="center">${L().passTo}<br><span style="color:var(--gold);font-size:34px">${esc(name)}</span></h2>
+      <p class="hint center">🙈 ${L().lookAway}</p>
+      <button id="ok">👆 ${btnFn(esc(name))}</button>`, `${L().passTo} ${name}. ${L().lookAway}`);
+    on('ok', next);
+  });
+}
+
+/* ---------- ROLE REVEAL ---------- */
+function revealLoop(i){
+  if(i>=S.players.length){ return startPhase(); }
+  save('reveal', i);
+  const p = S.players[i];
+  passScreen(i, ()=>L().roleReveal, n=>L().showRole(n), ()=>{
+    view(()=>{
+      render(`<p class="sub center">${L().youAre(esc(p.name))}</p>
+        <div class="rolecard bg-${p.role}">
+          <div class="emo">${ROLE_EMOJI[p.role]}</div>
+          <div class="nm role-${p.role}">${RN(p.role)}</div>
+        </div>
+        <p class="center">${L().info[p.role]}</p>
+        <button id="ok" class="ghost">🙈 ${L().hide}</button>`);
+      on('ok', ()=>revealLoop(i+1));
+    });
+  });
+}
+function startPhase(){
+  save('start');
+  view(()=>{
+    render(`<div class="big">${S.optDay?'☀️':'🌙'}</div>
+      <h2 class="center">${S.quickGame?'🎴':L().allHave}</h2>
+      <p class="center sub">${S.optDay?L().startsDay:(S.quickGame?L().dealtNight:L().startsNight)}</p>
+      <button id="ok">${S.optDay?L().startDayN(1):L().nightN(1)}</button>`, S.optDay?L().startsDay:(S.quickGame?L().dealtNight:L().startsNight));
+    on('ok', ()=> S.optDay ? day() : night());
+  });
+}
+
+/* ---------- NIGHT ---------- */
+const ACT_EMOJI = {Mafia:"🔪", Doctor:"🛡️", Detective:"🔍", Villager:"🤔"};
+function night(){
+  S.night = {kill:null, save:null};
+  S.order = alive().map(idx);
+  nightTurn(0);
+}
+function nightTurn(k){
+  if(k>=S.order.length) return morning();
+  save('nightTurn', k);
+  const me = S.players[S.order[k]];
+  passScreen(S.order[k], ()=>`🌙 ${L().night(S.round)}`, n=>L().myTurn(n), ()=>{
+    const selfOK = me.role==="Doctor";
+    const opts = alive().filter(p=>selfOK || p!==me);
+    let pick = null;
+    view(function draw(){
+      render(`<p class="sub">🌙 ${L().night(S.round)} · ${esc(me.name)} · <span class="role-${me.role}">${ROLE_EMOJI[me.role]} ${RN(me.role)}</span></p>
+        ${S.quickGame && S.round===1 ? `<div class="rolecard bg-${me.role}" style="padding:14px">
+            <div class="tiny">${L().yourRole}</div>
+            <div style="font-size:70px;line-height:1.1">${ROLE_EMOJI[me.role]}</div>
+            <div class="role-${me.role}" style="font-size:30px;font-weight:800">${RN(me.role)}</div>
+            <div style="font-size:16px;margin-top:6px">${L().info[me.role]}</div></div>` : ''}
+        <div class="act">${ACT_EMOJI[me.role]}</div>
+        <h2 class="center">${L().q[me.role]}</h2>
+        ${opts.map((p,i)=>pickBtn(p, pick===i, i, p===me?L().you:'')).join('')}
+        <button id="ok" ${pick===null?'disabled':''}>👍 ${L().confirm}</button>`);
+      app.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{pick=+b.dataset.i; draw();});
+      on('ok', ()=>{
+        const t = opts[pick];
+        if(me.role==="Mafia") S.night.kill=idx(t);
+        if(me.role==="Doctor") S.night.save=idx(t);
+        save('nightTurn', k);
+        if(me.role==="Detective"){
+          const isM = t.role==="Mafia";
+          view(()=>{
+            render(`<p class="sub center">🔍 ${L().invResult}</p>
+              <div class="center">${av(idx(t),true)}</div>
+              <h2 class="center">${L().is(esc(t.name))}</h2>
+              <div class="rolecard ${isM?'bg-Mafia':'bg-Doctor'}">
+                <div class="emo">${isM?'🔪':'😇'}</div>
+                <div class="nm" style="color:${isM?'var(--red)':'var(--green)'}">${isM?L().mafia:L().notMafia}</div>
+              </div>
+              <button id="ok" class="ghost">🙈 ${L().hide}</button>`);
+            on('ok', ()=>nightTurn(k+1));
+          });
+          return;
+        }
+        view(()=>{
+          render(`<div class="big" style="font-size:90px">✅</div><h2 class="center">${L().done}</h2>
+            <button id="ok" class="ghost">🙈 ${L().hide}</button>`);
+          on('ok', ()=>nightTurn(k+1));
+        });
+      });
+    });
+  });
+}
+function morning(){
+  save('morning');
+  view(()=>{
+    render(`<div class="big" style="font-size:90px">🌅</div><h2 class="center">${L().morning}</h2>
+      <p class="center sub">👥 ${L().gather}</p>
+      <button id="ok">👀 ${L().revealWhat}</button>`, `${L().morning}. ${L().gather}`);
+    on('ok', ()=>{
+      const kill = S.night.kill!==null ? S.players[S.night.kill] : null;
+      const savedP = S.night.save!==null ? S.players[S.night.save] : null;
+      const died = kill && kill!==savedP;
+      if(died){ kill.alive=false; S.log.push({t:'kill', r:S.round, n:kill.name}); }
+      else S.log.push({t:'noDeath', r:S.round});
+      const w = winner();
+      w ? save('end', w) : save('day');
+      view(()=>{
+        const msg = died ? L().killed(esc(kill.name)) : L().saved;
+        render(`${died?`<div class="center" style="position:relative">${av(idx(kill),true)}<div style="font-size:60px;margin-top:-30px">💀</div></div>`:'<div class="big" style="font-size:90px">🛡️</div>'}
+          <h2 class="center">${died?`<span style="color:var(--red)">${msg}</span>`:msg}</h2>
+          ${roster()}
+          <button id="ok">${w?'🏁 '+L().seeResult:'☀️ '+L().startDayN(S.round)}</button>`, died?L().killed(kill.name):L().saved);
+        on('ok', ()=> w ? end(w) : day());
+      });
+    });
+  });
+}
+
+/* ---------- DAY ---------- */
+const VOTE_MS = 5*60*1000;
+const fmt = ms => { const t=Math.max(0,Math.ceil(ms/1000)); return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`; };
+const timeLeft = () => S.timer.end ? S.timer.end - Date.now() : S.timer.left;
+function day(){
+  if(S.timerRound !== S.round){ S.timerRound = S.round; S.timer = {end:null, left:VOTE_MS}; S.votes = {}; }
+  save('day');
+  view(function draw(){
+    const left = timeLeft(), running = !!S.timer.end, up = left<=0;
+    render(`<p class="sub">☀️ ${L().day(S.round)} · 🗣️ ${L().discussion}</p>
+      ${roster()}
+      <div class="big" id="clock" style="font-size:64px;${up?'color:var(--red)':''}">${up?'⏰ '+L().timesUp:'⏱️ '+fmt(left)}</div>
+      <p class="hint center">${up?L().stopTalk:L().talk}</p>
+      ${up?'':`<div style="display:flex;gap:8px">
+        <button id="tgl" class="ghost">${running?L().pause:(left<VOTE_MS?L().resumeT:L().startT)}</button>
+        <button id="add" class="ghost">${L().addMin}</button></div>`}
+      <button id="vote">🗳️ ${up?L().startVote:L().skipToVote}</button>`, up?`${L().timesUp} ${L().stopTalk}`:L().talk);
+    on('tgl', ()=>{ if(S.timer.end){ S.timer.left=timeLeft(); S.timer.end=null; } else S.timer.end=Date.now()+S.timer.left; save('day'); draw(); });
+    on('add', ()=>{ if(S.timer.end) S.timer.end+=60000; else S.timer.left+=60000; save('day'); draw(); });
+    on('vote', ()=>{ S.voteOrder = alive().map(idx); S.votes = {}; voteTurn(0); });
+    if(running && !up) tick = setInterval(()=>{
+      const l = timeLeft(), c = document.getElementById('clock');
+      if(l<=0){ try{ navigator.vibrate && navigator.vibrate([400,200,400]); }catch(e){} draw(); }
+      else if(c) c.textContent = '⏱️ '+fmt(l);
+    }, 250);
+  });
+}
+function voteTurn(k){
+  if(k>=S.voteOrder.length) return voteResult();
+  save('voteTurn', k);
+  const me = S.players[S.voteOrder[k]];
+  passScreen(S.voteOrder[k], ()=>`🗳️ ${L().secretVote(k+1, S.voteOrder.length)}`, n=>L().castVote(n), ()=>{
+    const opts = alive().filter(p=>p!==me);
+    let pick = null;
+    view(function draw(){
+      render(`<p class="sub">🗳️ ${esc(me.name)}</p>
+        <div class="act">👉🚪</div>
+        <h2 class="center">${L().whoOut}</h2>
+        ${opts.map((p,i)=>pickBtn(p, pick===i, i)).join('')}
+        <button class="pick ${pick==='skip'?'sel':''}" data-i="skip"><span class="av" style="background:#333">🚫</span><span>${L().skipVote}</span></button>
+        <button id="ok" ${pick===null?'disabled':''}>🔒 ${L().lockVote}</button>`);
+      app.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{ pick = b.dataset.i==='skip'?'skip':+b.dataset.i; draw(); });
+      on('ok', ()=>{
+        S.votes[S.voteOrder[k]] = pick==='skip' ? -1 : idx(opts[pick]);
+        save('voteTurn', k+1);
+        view(()=>{
+          render(`<div class="big" style="font-size:90px">🔒</div><h2 class="center">${L().locked}</h2>
+            <button id="ok" class="ghost">🙈 ${L().hide}</button>`);
+          on('ok', ()=>voteTurn(k+1));
+        });
+      });
+    });
+  });
+}
+function voteResult(){
+  save('voteResult');
+  view(()=>{
+    render(`<div class="big" style="font-size:90px">🗳️</div><h2 class="center">${L().allIn}</h2>
+      <p class="center sub">👥 ${L().gather}</p>
+      <button id="ok">👀 ${L().revealRes}</button>`, `${L().allIn}. ${L().gather}`);
+    on('ok', ()=>{
+      const tally = {};
+      Object.values(S.votes).forEach(v=>tally[v]=(tally[v]||0)+1);
+      const rows = Object.entries(tally).sort((a,b)=>b[1]-a[1]);
+      const top = rows[0][1], leaders = rows.filter(r=>r[1]===top);
+      let outcome, outP = null;
+      if(leaders.length>1){ outcome='tie'; S.log.push({t:'tie', r:S.round}); }
+      else if(+leaders[0][0]===-1){ outcome='skip'; S.log.push({t:'skip', r:S.round}); }
+      else { outcome='out'; outP = S.players[+leaders[0][0]]; outP.alive=false; S.log.push({t:'voted', r:S.round, n:outP.name, role:outP.role, v:top}); }
+      const w = winner();
+      if(w) save('end', w); else { S.round++; save('night'); }
+      view(()=>{
+        let head, say;
+        if(outcome==='tie'){ head = `<div class="big" style="font-size:80px">⚖️</div><h2 class="center">${L().tie}</h2>`; say=L().tie; }
+        else if(outcome==='skip'){ head = `<div class="big" style="font-size:80px">🚫</div><h2 class="center">${L().skipped}</h2>`; say=L().skipped; }
+        else {
+          head = `<div class="center">${av(idx(outP),true)}<div style="font-size:60px;margin-top:-30px">🚪</div></div>
+            <h2 class="center">${L().isOut(esc(outP.name))}</h2>` +
+            (S.optRev ? `<div class="rolecard bg-${outP.role}" style="padding:12px"><div style="font-size:60px">${ROLE_EMOJI[outP.role]}</div><div class="role-${outP.role}" style="font-size:24px;font-weight:800">${L().theyWere} ${RN(outP.role)}</div></div>` : '');
+          say = L().isOut(outP.name) + (S.optRev ? ` ${L().theyWere} ${RN(outP.role)}.` : '');
+        }
+        const table = `<div class="card"><b>🗳️ ${L().votes}</b>${rows.map(([v,n])=>{
+            const isSkip = +v===-1;
+            return `<div style="display:flex;align-items:center;gap:10px;padding:6px 0">${isSkip?'<span class="av" style="background:#333">🚫</span>':av(+v)}
+              <span style="flex:1">${isSkip?L().skipVote:esc(S.players[+v].name)}</span><span class="dots">${'●'.repeat(n)}</span><b style="width:22px;text-align:right">${n}</b></div>`;
+          }).join('')}<div class="tiny">🤫 ${L().secretNote}</div></div>`;
+        render(`${head}${table}${roster()}
+          <button id="ok">${w?'🏁 '+L().seeResult:'🌙 '+L().nightN(S.round)}</button>`, say);
+        on('ok', ()=>{ if(w) return end(w); night(); });
+      });
+    });
+  });
+}
+
+/* ---------- END ---------- */
+function winner(){
+  const a = alive(), m = a.filter(p=>p.role==="Mafia").length;
+  if(m===0) return "Village";
+  if(m >= a.length - m) return "Mafia";
+  return null;
+}
+function logLine(e){
+  if(typeof e==='string') return esc(e);
+  const lg = L().log;
+  const when = e.t==='kill'||e.t==='noDeath' ? `🌙 ${L().night(e.r)}` : `☀️ ${L().day(e.r)}`;
+  const what = e.t==='kill' ? lg.kill(esc(e.n)) : e.t==='noDeath' ? lg.noDeath : e.t==='voted' ? lg.voted(esc(e.n), RN(e.role), e.v) : e.t==='tie' ? lg.tie : lg.skip;
+  return `${when}: ${what}`;
+}
+function end(w){
+  save('end', w);
+  view(()=>{
+    const msg = w==="Mafia"?L().mafiaWins:L().villageWins;
+    render(`<div class="big" style="font-size:100px">${w==="Mafia"?'🔪':'🎉'}</div>
+      <h2 class="center" style="font-size:32px;color:${w==="Mafia"?'var(--red)':'var(--gold)'}">${msg}</h2>
+      <div class="card">${S.players.map((p,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0" class="${p.alive?'':'dead'}">${av(i)}
+        <span style="flex:1">${esc(p.name)} ${p.alive?'':L().out}</span><span style="font-size:30px">${ROLE_EMOJI[p.role]}</span><b class="role-${p.role}">${RN(p.role)}</b></div>`).join('')}</div>
+      <div class="card tiny">${(S.log||[]).map(logLine).join('<br>')}</div>
+      <button id="again">🔁 ${L().playAgain}</button>`, msg);
+    on('again', ()=>{ S = keepSettings(S); setup(); });
+  });
+}
+document.documentElement.lang = (load()||{}).lang==='hi'?'hi':'en';
+boot();
+</script>
+</body>
+</html>
